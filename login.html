@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#050505">
 <title>Sign In | LIORA Hub</title>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <style>
 :root{--gold:#d9ad45;--gold2:#f0cf78;--bg:#050505;--panel:#151515;--muted:#aaa;--line:rgba(217,173,69,.25);--danger:#ff7777}
 *{box-sizing:border-box}
@@ -100,118 +100,145 @@ a:hover{text-decoration:underline}
 </div>
 
 <script>
-const SUPABASE_URL = "https://bkvhqqblswvjxlzpuwrx.supabase.co";
-const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_cuCXMUkcaZPLw-v9OSNYOw_dFBG_NlX";
-const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
-});
+(() => {
+  const SUPABASE_URL = "https://bkvhqqblswvjxlzpuwrx.supabase.co";
+  const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_cuCXMUkcaZPLw-v9OSNYOw_dFBG_NlX";
 
-const form = document.getElementById("loginForm");
-const message = document.getElementById("message");
-const submitBtn = document.getElementById("submitBtn");
+  const form = document.getElementById("loginForm");
+  const message = document.getElementById("message");
+  const submitBtn = document.getElementById("submitBtn");
 
-function showMessage(text, type = "error") {
-  message.textContent = text;
-  message.className = "message show " + type;
-}
-function friendlyAuthError(error) {
-  const text = (error && error.message ? error.message : "").toLowerCase();
-  if (text.includes("invalid login credentials")) return "The email address or password is incorrect. Please check and try again.";
-  if (text.includes("email not confirmed")) return "Your email has not been confirmed. Please contact LIORA Support for assistance.";
-  if (text.includes("too many requests")) return "Too many sign-in attempts. Please wait a little and try again.";
-  return error && error.message ? error.message : "Unable to sign in right now. Please try again.";
-}
-
-document.getElementById("togglePassword").addEventListener("click", () => {
-  const field = document.getElementById("password");
-  const button = document.getElementById("togglePassword");
-  field.type = field.type === "password" ? "text" : "password";
-  button.textContent = field.type === "password" ? "Show" : "Hide";
-});
-
-document.getElementById("forgotLink").addEventListener("click", (event) => {
-  event.preventDefault();
-  document.getElementById("supportModal").classList.add("show");
-});
-document.getElementById("closeModal").addEventListener("click", () => {
-  document.getElementById("supportModal").classList.remove("show");
-});
-document.getElementById("supportModal").addEventListener("click", (event) => {
-  if (event.target.id === "supportModal") event.currentTarget.classList.remove("show");
-});
-
-form.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const email = document.getElementById("email").value.trim().toLowerCase();
-  const password = document.getElementById("password").value;
-  if (!email || !password) return showMessage("Enter your email address and password.");
-
-  submitBtn.disabled = true;
-  submitBtn.textContent = "Signing in…";
-  message.className = "message";
-
-  try {
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) throw error;
-    const user = data.user;
-    if (!user) throw new Error("We could not verify your member account. Please try again.");
-
-    const { data: profile, error: profileError } = await supabase
-      .from("profiles")
-      .select("id, first_name, last_name, email, phone, country, package_name, account_status, role, avatar_url")
-      .eq("id", user.id)
-      .single();
-
-    if (profileError || !profile) {
-      await supabase.auth.signOut();
-      throw new Error("Your member profile could not be found. Please contact LIORA Support.");
-    }
-
-    const status = String(profile.account_status || "pending").toLowerCase();
-    if (status === "rejected" || status === "suspended") {
-      await supabase.auth.signOut();
-      throw new Error(status === "rejected"
-        ? "Your LIORA account has not been approved. Please contact LIORA Support."
-        : "Your LIORA account is currently suspended. Please contact LIORA Support.");
-    }
-
-    const fullName = [profile.first_name, profile.last_name].filter(Boolean).join(" ").trim();
-    const savedProfile = {
-      uid: user.id,
-      supabaseUid: user.id,
-      email: profile.email || user.email || email,
-      fullName,
-      firstName: profile.first_name || "",
-      lastName: profile.last_name || "",
-      phone: profile.phone || "",
-      country: profile.country || "",
-      packageName: profile.package_name || "",
-      accountStatus: status,
-      role: profile.role || "member",
-      avatarUrl: profile.avatar_url || ""
-    };
-    localStorage.setItem("liora_profile", JSON.stringify(savedProfile));
-
-    const previous = JSON.parse(localStorage.getItem("lioraRegistration") || "{}");
-    localStorage.setItem("lioraRegistration", JSON.stringify({
-      ...previous,
-      uid: previous.uid || profile.firebase_uid || user.id,
-      supabaseUid: user.id,
-      email: savedProfile.email,
-      fullName,
-      phone: savedProfile.phone,
-      country: savedProfile.country,
-      packageName: savedProfile.packageName,
-      accountStatus: status
-    }));
-
-    window.location.href = "dashboard.html";
-  } catch (error) {
-    showMessage(friendlyAuthError(error));
-    submitBtn.disabled = false;
-    submitBtn.textContent = "Sign In";
+  function showMessage(text, type = "error") {
+    message.textContent = text;
+    message.className = "message show " + type;
   }
-});
+
+  function friendlyAuthError(error) {
+    const text = (error && error.message ? error.message : "").toLowerCase();
+    if (text.includes("invalid login credentials")) return "Incorrect email address or password. Please check your details and try again.";
+    if (text.includes("email not confirmed")) return "Your email has not been confirmed. Please contact LIORA Support.";
+    if (text.includes("too many requests")) return "Too many sign-in attempts. Please wait a little and try again.";
+    if (text.includes("failed to fetch") || text.includes("network")) return "Connection problem. Check your internet connection and try again.";
+    return error && error.message ? error.message : "Unable to sign in. Please try again.";
+  }
+
+  // Attach the form handler first, so a missing library never causes a silent page reload.
+  let supabaseClient = null;
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+
+    const email = document.getElementById("email").value.trim().toLowerCase();
+    const password = document.getElementById("password").value;
+    if (!email || !password) {
+      showMessage("Enter your email address and password.");
+      return;
+    }
+
+    if (!supabaseClient) {
+      showMessage("The sign-in service did not load. Refresh the page and try again. If this continues, contact LIORA Support.");
+      return;
+    }
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Signing in…";
+    message.className = "message";
+
+    try {
+      const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+      const user = data && data.user;
+      if (!user) throw new Error("We could not verify your member account. Please try again.");
+
+      const { data: profile, error: profileError } = await supabaseClient
+        .from("profiles")
+        .select("id, first_name, last_name, email, phone, country, package_name, account_status, role, avatar_url, firebase_uid")
+        .eq("id", user.id)
+        .single();
+
+      if (profileError || !profile) {
+        await supabaseClient.auth.signOut();
+        throw new Error("Your member profile could not be found. Please contact LIORA Support.");
+      }
+
+      const status = String(profile.account_status || "pending").toLowerCase();
+      if (status === "rejected" || status === "suspended") {
+        await supabaseClient.auth.signOut();
+        throw new Error(status === "rejected"
+          ? "Your LIORA account has not been approved. Please contact LIORA Support."
+          : "Your LIORA account is currently suspended. Please contact LIORA Support.");
+      }
+
+      const fullName = [profile.first_name, profile.last_name].filter(Boolean).join(" ").trim();
+      const savedProfile = {
+        uid: profile.firebase_uid || user.id,
+        firebaseUid: profile.firebase_uid || "",
+        supabaseUid: user.id,
+        email: profile.email || user.email || email,
+        fullName,
+        firstName: profile.first_name || "",
+        lastName: profile.last_name || "",
+        phone: profile.phone || "",
+        country: profile.country || "",
+        packageName: profile.package_name || "",
+        accountStatus: status,
+        role: profile.role || "member",
+        avatarUrl: profile.avatar_url || ""
+      };
+
+      localStorage.setItem("liora_profile", JSON.stringify(savedProfile));
+      const oldRegistration = JSON.parse(localStorage.getItem("lioraRegistration") || "{}");
+      localStorage.setItem("lioraRegistration", JSON.stringify({
+        ...oldRegistration,
+        uid: oldRegistration.uid || savedProfile.uid,
+        firebaseUid: savedProfile.firebaseUid,
+        supabaseUid: user.id,
+        email: savedProfile.email,
+        fullName,
+        phone: savedProfile.phone,
+        country: savedProfile.country,
+        packageName: savedProfile.packageName,
+        accountStatus: status
+      }));
+
+      window.location.assign("dashboard.html");
+    } catch (error) {
+      showMessage(friendlyAuthError(error));
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Sign In";
+    }
+  });
+
+  // Initialize Supabase after the handler is in place.
+  try {
+    if (!window.supabase || typeof window.supabase.createClient !== "function") {
+      throw new Error("Supabase browser library unavailable");
+    }
+    supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+    });
+  } catch (error) {
+    showMessage("The sign-in service could not start. Refresh the page and try again.", "error");
+  }
+
+  document.getElementById("togglePassword").addEventListener("click", () => {
+    const field = document.getElementById("password");
+    const button = document.getElementById("togglePassword");
+    field.type = field.type === "password" ? "text" : "password";
+    button.textContent = field.type === "password" ? "Show" : "Hide";
+  });
+
+  document.getElementById("forgotLink").addEventListener("click", (event) => {
+    event.preventDefault();
+    document.getElementById("supportModal").classList.add("show");
+  });
+  document.getElementById("closeModal").addEventListener("click", () => {
+    document.getElementById("supportModal").classList.remove("show");
+  });
+  document.getElementById("supportModal").addEventListener("click", (event) => {
+    if (event.target.id === "supportModal") event.currentTarget.classList.remove("show");
+  });
+})();
 </script>
 </body>
 </html>
