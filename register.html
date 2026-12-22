@@ -83,6 +83,34 @@ body,button,input,select,textarea{
 .submit.loading{opacity:.52;transform:scale(.99);filter:saturate(.8)}
 .toggle{transition:color .2s ease,transform .2s ease}
 .toggle:hover{color:#ffe29a;transform:translateY(-50%) scale(1.08)}
+    .signin-link{
+
+  text-align:center;
+
+  margin-top:20px;
+
+  color:#aaa;
+
+  font-size:14px;
+
+}
+
+.signin-link a{
+
+  color:#f0cf78;
+
+  font-weight:650;
+
+  text-decoration:none;
+
+  margin-left:4px;
+
+}
+
+.signin-link a:hover{
+
+  text-decoration:underline;
+}
 
 </style>
 </head>
@@ -154,6 +182,13 @@ body,button,input,select,textarea{
       <div class="error" id="agreeError"></div>
       <button class="submit" id="submitBtn" type="submit"><span class="btn-text">Create Account</span><span class="spinner" aria-hidden="true"></span></button>
       <p id="formStatus" role="status" aria-live="polite" style="min-height:18px;margin:10px 0 0;text-align:center;color:#e2b95a;font-size:12px"></p>
+        <div class="signin-link">
+
+  Already have an account?
+
+  <a href="login.html">Sign in</a>
+
+</div>
       <section class="trust-panel" aria-label="Liora account information">
         <p class="trust-copy">🔒 Your information is handled privately. We do not sell your personal details. <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a></p>
         <div class="trust-points">
