@@ -6,7 +6,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'Method not allowed.' });
 
   try {
-    const { email, password, fullName, phone, country, packageName, firebaseIdToken } = req.body || {};
+    const { email, password, fullName, phone, country, packageName, firebaseIdToken, referralCode } = req.body || {};
     const cleanEmail = String(email || '').trim().toLowerCase();
     const cleanName = String(fullName || '').trim();
 
@@ -35,7 +35,8 @@ export default async function handler(req, res) {
       user_metadata: {
         first_name: firstName, last_name: lastName, full_name: cleanName,
         phone: String(phone || ''), country: String(country),
-        package_name: String(packageName || '')
+        package_name: String(packageName || ''),
+        referral_code: String(referralCode || '').trim().toUpperCase() || null
       }
     });
 
@@ -52,6 +53,7 @@ export default async function handler(req, res) {
       firebase_uid: firebaseIdentity.uid, email: cleanEmail,
       first_name: firstName, last_name: lastName, phone: String(phone || ''),
       country: String(country), package_name: String(packageName || ''),
+        referral_code: String(referralCode || '').trim().toUpperCase() || null,
       updated_at: new Date().toISOString()
     }).eq('id', userId);
 
