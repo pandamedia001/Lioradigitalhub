@@ -1,13 +1,13 @@
 {
-  "name": "liora-hub-backend",
+  "name": "liora-digital-hub",
   "version": "1.0.0",
   "private": true,
   "type": "module",
- "engines": {
-  "node": "26.x"
-},
+  "engines": {
+    "node": "26.x"
+  },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",
-    "firebase-admin": "^13.0.2"
+    "firebase-admin": "^13.0.0"
   }
 }
