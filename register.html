@@ -186,6 +186,19 @@ const firebaseConfig = {
   measurementId: "G-D9S61D514L"
 };
 
+
+const SUPABASE_URL = 'https://bkvhqqblswvjxlzpuwrx.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_cuCXMUkcaZPLw-v9OSNYOw_dFBG_NlX';
+let supabaseClient;
+try {
+  const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
+  supabaseClient = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+  });
+} catch (e) {
+  console.error('Supabase client initialization failed:', e);
+}
+
 const form = document.getElementById('registerForm');
 const submitBtn = document.getElementById('submitBtn');
 const fields = ['fullName','email','phone','country','password','confirmPassword'];
@@ -287,7 +300,7 @@ function validate() {
   const country = byId('country').value;
   if (name.length < 3) { setError('fullName','Please enter your full name.'); valid=false; }
   if (!emailPattern.test(email)) { setError('email','Enter a valid email address.'); valid=false; }
-  if (phone.length !== 0 && phone.length !== 10 && phone.length !== 11) { setError('phone','Enter a phone number with 10 or 11 digits, or leave it blank.'); valid=false; }
+  if (phone.length !== 0 && phone.length !== 10 && phone.length !== 11) { setError('phone','Enter 10 or 11 digits, or leave this field blank.'); valid=false; }
   if (!country) { setError('country','Please select your country.'); valid=false; }
   const password = byId('password').value;
   const confirmPassword = byId('confirmPassword').value;
@@ -318,10 +331,14 @@ form.addEventListener('submit', async e => {
   let success = false;
   try {
     const registrationTask = (async () => {
-      const credential = await signInAnonymously(auth);
-      const uid = credential.user.uid;
+      if (!supabaseClient) throw new Error('SUPABASE_CLIENT_UNAVAILABLE');
 
-      // Check existing records in the same Firestore users collection.
+      // Keep the existing Firebase registration record for the current admin panel.
+      const credential = await signInAnonymously(auth);
+      const firebaseUser = credential.user;
+      const uid = firebaseUser.uid;
+      const firebaseIdToken = await firebaseUser.getIdToken();
+
       const usersRef = collection(db, 'users');
       const emailMatch = await getDocs(query(usersRef, where('email', '==', email)));
       if (!emailMatch.empty) throw new Error('EMAIL_ALREADY_REGISTERED');
@@ -341,17 +358,33 @@ form.addEventListener('submit', async e => {
         createdAt: serverTimestamp()
       });
 
-      // Give this newly-created UID its own 30-minute discount window immediately.
+      const provisionResponse = await fetch('/api/member/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email, password: byId('password').value, fullName, phone, country,
+          packageName: fee.display, firebaseIdToken
+        })
+      });
+      const provisionData = await provisionResponse.json().catch(() => ({}));
+      if (!provisionResponse.ok || !provisionData.ok) {
+        const err = new Error(provisionData.error || 'Could not create your secure member account.');
+        err.code = provisionData.code || '';
+        throw err;
+      }
+
+      const { data: loginData, error: loginError } = await supabaseClient.auth.signInWithPassword({
+        email, password: byId('password').value
+      });
+      if (loginError || !loginData?.session) throw new Error('SUPABASE_SIGNIN_FAILED');
+
       const discountEndsAt = Date.now() + 30 * 60 * 1000;
       localStorage.setItem('lioraDiscountEndsAt_v2_' + uid, String(discountEndsAt));
-
       localStorage.setItem('lioraRegistration', JSON.stringify({
-        uid, fullName, email, phone, country,
-        selectedPackage: (accessFees[country] || accessFees.Other).display,
-        activationFee: (accessFees[country] || accessFees.Other).amount,
-        currency: (accessFees[country] || accessFees.Other).currency,
-        discountEndsAt,
-        status: 'pending'
+        uid, firebaseUid: uid, supabaseUid: provisionData.userId,
+        fullName, email, phone, country,
+        selectedPackage: fee.display, activationFee: fee.amount, currency: fee.currency,
+        discountEndsAt, status: 'pending'
       }));
     })();
 
@@ -363,11 +396,14 @@ form.addEventListener('submit', async e => {
 
     success = true;
     byId('successOverlay').classList.add('show');
-    setTimeout(() => { location.href = 'review.html'; }, 5000);
+    setTimeout(() => { location.href = 'dashboard.html'; }, 5000);
   } catch (err) {
     console.error('Liora registration error:', err);
     let message = 'Registration failed. Please try again.';
-    if (err.message === 'EMAIL_ALREADY_REGISTERED') message = 'This email address is already registered.';
+    if (err.message === 'EMAIL_ALREADY_REGISTERED' || err.code === 'email_exists') message = 'This email address is already registered.';
+    else if (err.message === 'SUPABASE_CLIENT_UNAVAILABLE') message = 'Secure account service could not start. Please reload and try again.';
+    else if (err.message === 'SUPABASE_SIGNIN_FAILED') message = 'Your account was created, but sign-in could not complete. Please contact support before trying to register again.';
+    else if (err.message && err.message !== 'EMAIL_ALREADY_REGISTERED') message = err.message;
     else if (err.message === 'PHONE_ALREADY_REGISTERED') message = 'This phone number is already registered.';
     else if (err.message === 'REGISTRATION_TIMEOUT') message = 'The request is taking too long. Check your internet connection and Firestore rules, then try again.';
     else if (err.code === 'auth/operation-not-allowed') message = 'Enable Anonymous Authentication in Firebase Authentication settings.';
