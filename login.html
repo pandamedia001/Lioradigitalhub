@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#050505">
+<title>Sign In | LIORA Hub</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--gold:#d9ad45;--gold2:#f0cf78;--bg:#050505;--panel:#151515;--muted:#aaa;--line:rgba(217,173,69,.25);--danger:#ff7777}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -15%,rgba(217,173,69,.16),transparent 48%),#101010;color:#f6f3eb;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Helvetica Neue",Arial,sans-serif;display:flex;flex-direction:column}
+.topbar{height:76px;padding:0 clamp(18px,5vw,64px);display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(217,173,69,.15);background:rgba(5,5,5,.88)}
+.logo img{height:42px;max-width:170px;object-fit:contain}
+.home{color:#f0dfb7;text-decoration:none;font-size:14px;font-weight:600}
+main{width:min(100% - 32px,480px);margin:clamp(36px,8vh,76px) auto 48px}
+.intro{text-align:center;margin-bottom:25px}
+.eyebrow{color:var(--gold2);font-size:11px;font-weight:650;letter-spacing:2.4px;text-transform:uppercase;margin-bottom:12px}
+h1{font-family:"Times New Roman",serif;font-weight:700;font-size:clamp(29px,5vw,36px);margin:0 0 10px;color:#fff8e9}
+.intro p{color:#aaa;font-size:14px;line-height:1.6;margin:0}
+.card{background:linear-gradient(145deg,rgba(255,255,255,.055),transparent 34%),var(--panel);border:1px solid var(--line);border-radius:18px;padding:clamp(22px,5vw,34px);box-shadow:0 18px 55px rgba(0,0,0,.45)}
+.field{margin-bottom:18px}
+label{display:block;font-size:13px;font-weight:600;color:#f1e7d1;margin:0 0 8px}
+input{width:100%;height:50px;border:1px solid #303030;border-radius:9px;background:#111;color:#f5f0e4;padding:0 14px;font-size:15px;outline:none}
+input:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(217,173,69,.1)}
+input::placeholder{color:#666}
+.password-wrap{position:relative}
+.password-wrap input{padding-right:58px}
+.toggle{position:absolute;right:9px;top:50%;transform:translateY(-50%);border:0;background:transparent;color:#d8bd78;padding:8px;cursor:pointer;font-size:12px}
+.submit{width:100%;height:54px;border:1px solid #e6c36d;border-radius:10px;background:linear-gradient(110deg,#bd9130,#f0d17e 48%,#c49a3d);color:#171107;font-weight:700;font-size:16px;cursor:pointer;transition:.2s}
+.submit:hover{filter:brightness(1.06);transform:translateY(-1px)}
+.submit:disabled{opacity:.55;cursor:wait;transform:none}
+.message{display:none;margin:0 0 17px;padding:12px 13px;border-radius:9px;font-size:13px;line-height:1.5}
+.message.show{display:block}
+.message.error{background:rgba(255,90,90,.09);border:1px solid rgba(255,90,90,.25);color:#ffaaaa}
+.message.info{background:rgba(217,173,69,.09);border:1px solid rgba(217,173,69,.25);color:#f0dcae}
+.links{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:19px;font-size:13px;color:#aaa}
+a{color:var(--gold2);text-decoration:none}
+a:hover{text-decoration:underline}
+.register{text-align:center;margin-top:23px;color:#aaa;font-size:14px}
+.register a{font-weight:650}
+.bottom{text-align:center;color:#777;font-size:11px;margin:22px 0 0}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.76);backdrop-filter:blur(8px);display:none;align-items:center;justify-content:center;padding:20px;z-index:5}
+.overlay.show{display:flex}
+.modal{width:min(100%,390px);padding:27px 24px;text-align:center;border:1px solid rgba(217,173,69,.45);border-radius:17px;background:linear-gradient(145deg,rgba(217,173,69,.1),transparent 42%),#111;box-shadow:0 24px 90px #000}
+.modal h2{margin:0 0 10px;font-size:22px}
+.modal p{margin:0 0 20px;color:#aaa;font-size:14px;line-height:1.6}
+.modal-actions{display:flex;gap:10px}
+.modal-actions a,.modal-actions button{flex:1;min-height:46px;border-radius:9px;display:grid;place-items:center;font-size:13px;font-weight:650;cursor:pointer}
+.support{background:linear-gradient(110deg,#bd9130,#f0d17e);color:#171107;border:0}
+.close{background:#1c1c1c;color:#eee;border:1px solid #444}
+@media(max-width:520px){.topbar{height:68px}.logo img{height:36px;max-width:140px}main{margin-top:38px}.links{font-size:12px}}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="logo" href="index.html" aria-label="LIORA home"><img src="logo.png" alt="LIORA logo"></a>
+  <a class="home" href="index.html">Back to Home</a>
+</header>
+<main>
+  <section class="intro">
+    <div class="eyebrow">LIORA MEMBERSHIP</div>
+    <h1>Welcome Back</h1>
+    <p>Sign in to access your LIORA member account.</p>
+  </section>
+  <section class="card">
+    <div id="message" class="message" role="alert"></div>
+    <form id="loginForm">
+      <div class="field">
+        <label for="email">Email address</label>
+        <input id="email" type="email" autocomplete="username" placeholder="Enter your email address" required>
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <div class="password-wrap">
+          <input id="password" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+          <button class="toggle" type="button" id="togglePassword">Show</button>
+        </div>
+      </div>
+      <button class="submit" id="submitBtn" type="submit">Sign In</button>
+    </form>
+    <div class="links">
+      <a href="#" id="forgotLink">Forgot password?</a>
+      <a href="register.html">Create an account</a>
+    </div>
+  </section>
+  <div class="register">New to LIORA? <a href="register.html">Create Account</a></div>
+  <div class="bottom">© LIORA Hub. All rights reserved.</div>
+</main>
+
+<div class="overlay" id="supportModal" role="dialog" aria-modal="true" aria-labelledby="supportTitle">
+  <div class="modal">
+    <h2 id="supportTitle">Need help signing in?</h2>
+    <p>To reset your password, contact LIORA Support on Telegram. Our support team will help you recover access to your account.</p>
+    <div class="modal-actions">
+      <a class="support" href="https://t.me/glamouradmin01" target="_blank" rel="noopener">Contact Support</a>
+      <button class="close" type="button" id="closeModal">Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const SUPABASE_URL = "https://bkvhqqblswvjxlzpuwrx.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_cuCXMUkcaZPLw-v9OSNYOw_dFBG_NlX";
+const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+});
+
+const form = document.getElementById("loginForm");
+const message = document.getElementById("message");
+const submitBtn = document.getElementById("submitBtn");
+
+function showMessage(text, type = "error") {
+  message.textContent = text;
+  message.className = "message show " + type;
+}
+function friendlyAuthError(error) {
+  const text = (error && error.message ? error.message : "").toLowerCase();
+  if (text.includes("invalid login credentials")) return "The email address or password is incorrect. Please check and try again.";
+  if (text.includes("email not confirmed")) return "Your email has not been confirmed. Please contact LIORA Support for assistance.";
+  if (text.includes("too many requests")) return "Too many sign-in attempts. Please wait a little and try again.";
+  return error && error.message ? error.message : "Unable to sign in right now. Please try again.";
+}
+
+document.getElementById("togglePassword").addEventListener("click", () => {
+  const field = document.getElementById("password");
+  const button = document.getElementById("togglePassword");
+  field.type = field.type === "password" ? "text" : "password";
+  button.textContent = field.type === "password" ? "Show" : "Hide";
+});
+
+document.getElementById("forgotLink").addEventListener("click", (event) => {
+  event.preventDefault();
+  document.getElementById("supportModal").classList.add("show");
+});
+document.getElementById("closeModal").addEventListener("click", () => {
+  document.getElementById("supportModal").classList.remove("show");
+});
+document.getElementById("supportModal").addEventListener("click", (event) => {
+  if (event.target.id === "supportModal") event.currentTarget.classList.remove("show");
+});
+
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const email = document.getElementById("email").value.trim().toLowerCase();
+  const password = document.getElementById("password").value;
+  if (!email || !password) return showMessage("Enter your email address and password.");
+
+  submitBtn.disabled = true;
+  submitBtn.textContent = "Signing in…";
+  message.className = "message";
+
+  try {
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) throw error;
+    const user = data.user;
+    if (!user) throw new Error("We could not verify your member account. Please try again.");
+
+    const { data: profile, error: profileError } = await supabase
+      .from("profiles")
+      .select("id, first_name, last_name, email, phone, country, package_name, account_status, role, avatar_url")
+      .eq("id", user.id)
+      .single();
+
+    if (profileError || !profile) {
+      await supabase.auth.signOut();
+      throw new Error("Your member profile could not be found. Please contact LIORA Support.");
+    }
+
+    const status = String(profile.account_status || "pending").toLowerCase();
+    if (status === "rejected" || status === "suspended") {
+      await supabase.auth.signOut();
+      throw new Error(status === "rejected"
+        ? "Your LIORA account has not been approved. Please contact LIORA Support."
+        : "Your LIORA account is currently suspended. Please contact LIORA Support.");
+    }
+
+    const fullName = [profile.first_name, profile.last_name].filter(Boolean).join(" ").trim();
+    const savedProfile = {
+      uid: user.id,
+      supabaseUid: user.id,
+      email: profile.email || user.email || email,
+      fullName,
+      firstName: profile.first_name || "",
+      lastName: profile.last_name || "",
+      phone: profile.phone || "",
+      country: profile.country || "",
+      packageName: profile.package_name || "",
+      accountStatus: status,
+      role: profile.role || "member",
+      avatarUrl: profile.avatar_url || ""
+    };
+    localStorage.setItem("liora_profile", JSON.stringify(savedProfile));
+
+    const previous = JSON.parse(localStorage.getItem("lioraRegistration") || "{}");
+    localStorage.setItem("lioraRegistration", JSON.stringify({
+      ...previous,
+      uid: previous.uid || profile.firebase_uid || user.id,
+      supabaseUid: user.id,
+      email: savedProfile.email,
+      fullName,
+      phone: savedProfile.phone,
+      country: savedProfile.country,
+      packageName: savedProfile.packageName,
+      accountStatus: status
+    }));
+
+    window.location.href = "dashboard.html";
+  } catch (error) {
+    showMessage(friendlyAuthError(error));
+    submitBtn.disabled = false;
+    submitBtn.textContent = "Sign In";
+  }
+});
+</script>
+</body>
+</html>
