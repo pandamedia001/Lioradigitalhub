@@ -3,7 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": "20.x" },
+ "engines": {
+  "node": "26.x"
+},
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",
     "firebase-admin": "^13.0.2"
