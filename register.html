@@ -179,7 +179,6 @@ body,button,input,select,textarea{
 const firebaseConfig = {
   apiKey: "AIzaSyDx3jX_mU2ogz0i-85RzPa32jVvSdWyyOo",
   authDomain: "panda-liora.firebaseapp.com",
-  databaseURL: "https://panda-liora-default-rtdb.firebaseio.com",
   projectId: "panda-liora",
   storageBucket: "panda-liora.firebasestorage.app",
   messagingSenderId: "868701115450",
@@ -187,18 +186,6 @@ const firebaseConfig = {
   measurementId: "G-D9S61D514L"
 };
 
-
-const SUPABASE_URL = 'https://bkvhqqblswvjxlzpuwrx.supabase.co';
-const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_cuCXMUkcaZPLw-v9OSNYOw_dFBG_NlX';
-let supabaseClient;
-try {
-  const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
-  supabaseClient = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
-  });
-} catch (e) {
-  console.error('Supabase client initialization failed:', e);
-}
 
 const form = document.getElementById('registerForm');
 const submitBtn = document.getElementById('submitBtn');
@@ -213,7 +200,7 @@ try {
   const appMod = await import('https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js');
   const authMod = await import('https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js');
   const fsMod = await import('https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js');
-  const dbMod = await import('https://www.gstatic.com/firebasejs/10.12.5/firebase-database.js');
+  const rtdbMod = await import('https://www.gstatic.com/firebasejs/10.12.5/firebase-database.js');
   const app = appMod.initializeApp(firebaseConfig);
   auth = authMod.getAuth(app);
   db = fsMod.getFirestore(app);
@@ -225,25 +212,13 @@ try {
   where = fsMod.where;
   getDocs = fsMod.getDocs;
   serverTimestamp = fsMod.serverTimestamp;
-  const realtimeDb = dbMod.getDatabase(app);
-  dbMod.onValue(dbMod.ref(realtimeDb, 'admin_settings'), snapshot => {
+  const rtdb = rtdbMod.getDatabase(app);
+  rtdbMod.onValue(rtdbMod.ref(rtdb, 'admin_settings'), snapshot => {
     const settings = snapshot.val() || {};
-    if (settings.kenya && Number(settings.kenya.fee) > 0) {
-      accessFees.Kenya = {
-        amount: Number(settings.kenya.fee),
-        currency: 'KES',
-        display: 'KSh ' + Number(settings.kenya.fee).toLocaleString('en-KE')
-      };
-    }
-    if (settings.south_africa && Number(settings.south_africa.fee) > 0) {
-      accessFees['South Africa'] = {
-        amount: Number(settings.south_africa.fee),
-        currency: 'ZAR',
-        display: 'R' + Number(settings.south_africa.fee).toLocaleString('en-ZA')
-      };
-    }
+    if (settings.kenya && Number(settings.kenya.fee) > 0) accessFees.Kenya = { amount:Number(settings.kenya.fee), currency:'KES', display:'KSh '+Number(settings.kenya.fee).toLocaleString('en-KE') };
+    if (settings.south_africa && Number(settings.south_africa.fee) > 0) accessFees['South Africa'] = { amount:Number(settings.south_africa.fee), currency:'ZAR', display:'R'+Number(settings.south_africa.fee).toLocaleString('en-ZA') };
     updateAccessFee();
-  }, error => console.warn('Could not load live registration fees:', error));
+  }, error => console.warn('Payment settings could not be read:', error));
   firebaseReady = true;
 } catch (e) {
   console.error('Firebase initialization failed:', e);
@@ -334,112 +309,41 @@ function validate() {
 form.addEventListener('submit', async e => {
   e.preventDefault();
   if (!validate()) return;
-  const statusLine = byId('formStatus');
-  statusLine.textContent = '';
-  if (!firebaseReady) {
-    statusLine.textContent = 'Firebase connection could not start. Please reload the page and try again.';
-    return;
-  }
-
-  submitBtn.disabled = true;
-  submitBtn.classList.add('loading');
-  submitBtn.querySelector('.btn-text').textContent = 'Please wait';
-  const fullName = byId('fullName').value.trim();
-  const email = byId('email').value.trim().toLowerCase();
-  const phone = digitsOnly(byId('phone').value);
-  const country = byId('country').value;
-
-  let success = false;
+  const statusLine = byId('formStatus'); statusLine.textContent = '';
+  if (!firebaseReady) { statusLine.textContent = 'Firebase connection could not start. Please reload and try again.'; return; }
+  submitBtn.disabled = true; submitBtn.classList.add('loading'); submitBtn.querySelector('.btn-text').textContent = 'Please wait';
+  const fullName=byId('fullName').value.trim(), email=byId('email').value.trim().toLowerCase();
+  const phone=digitsOnly(byId('phone').value), country=byId('country').value;
+  let success=false;
   try {
-    const registrationTask = (async () => {
-      if (!supabaseClient) throw new Error('SUPABASE_CLIENT_UNAVAILABLE');
-
-      // Keep the existing Firebase registration record for the current admin panel.
-      const credential = await signInAnonymously(auth);
-      const firebaseUser = credential.user;
-      const uid = firebaseUser.uid;
-      const firebaseIdToken = await firebaseUser.getIdToken();
-
-      const usersRef = collection(db, 'users');
-      const emailMatch = await getDocs(query(usersRef, where('email', '==', email)));
-      if (!emailMatch.empty) throw new Error('EMAIL_ALREADY_REGISTERED');
-
-      if (phone) {
-        const phoneMatch = await getDocs(query(usersRef, where('phone', '==', phone)));
-        if (!phoneMatch.empty) throw new Error('PHONE_ALREADY_REGISTERED');
-      }
-
-      const fee = accessFees[country] || accessFees.Other;
-      await setDoc(doc(db, 'users', uid), {
-        uid, fullName, email, phone, country,
-        selectedPackage: fee.display,
-        activationFee: fee.amount,
-        currency: fee.currency,
-        status: 'pending',
-        createdAt: serverTimestamp()
-      });
-
-      const provisionResponse = await fetch('/api/member/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email, password: byId('password').value, fullName, phone, country,
-          packageName: fee.display, firebaseIdToken,
-          referralCode: new URLSearchParams(window.location.search).get('ref') || ''
-        })
-      });
-      const provisionData = await provisionResponse.json().catch(() => ({}));
-      if (!provisionResponse.ok || !provisionData.ok) {
-        const err = new Error(provisionData.error || 'Could not create your secure member account.');
-        err.code = provisionData.code || '';
-        throw err;
-      }
-
-      const { data: loginData, error: loginError } = await supabaseClient.auth.signInWithPassword({
-        email, password: byId('password').value
-      });
-      if (loginError || !loginData?.session) throw new Error('SUPABASE_SIGNIN_FAILED');
-
-      const discountEndsAt = Date.now() + 30 * 60 * 1000;
-      localStorage.setItem('lioraDiscountEndsAt_v2_' + uid, String(discountEndsAt));
-      localStorage.setItem('lioraRegistration', JSON.stringify({
-        uid, firebaseUid: uid, supabaseUid: provisionData.userId,
-        fullName, email, phone, country,
-        selectedPackage: fee.display, activationFee: fee.amount, currency: fee.currency,
-        discountEndsAt, status: 'pending'
-      }));
+    const registrationTask=(async()=>{
+      const credential=await signInAnonymously(auth); const uid=credential.user.uid;
+      const usersRef=collection(db,'users');
+      const emailMatch=await getDocs(query(usersRef,where('email','==',email)));
+      if(!emailMatch.empty) throw new Error('EMAIL_ALREADY_REGISTERED');
+      if(phone){const phoneMatch=await getDocs(query(usersRef,where('phone','==',phone)));if(!phoneMatch.empty)throw new Error('PHONE_ALREADY_REGISTERED');}
+      const fee=accessFees[country]||accessFees.Other;
+      const registration={uid, firebaseUid:uid, fullName,email,phone,country,selectedPackage:fee.display,activationFee:fee.amount,currency:fee.currency,status:'pending'};
+      await setDoc(doc(db,'users',uid),{...registration,createdAt:serverTimestamp()});
+      localStorage.setItem('lioraRegistration',JSON.stringify(registration));
+      localStorage.setItem('lioraSelectedPackage',fee.display);
+      localStorage.setItem('lioraAccessFee',JSON.stringify({amount:fee.amount,currency:fee.currency,display:fee.display}));
+      const discountEndsAt=Date.now()+30*60*1000; localStorage.setItem('lioraDiscountEndsAt_v2_'+uid,String(discountEndsAt));
     })();
-
-    // Never leave the button spinning forever if Firebase/network/rules stall.
-    await Promise.race([
-      registrationTask,
-      new Promise((_, reject) => setTimeout(() => reject(new Error('REGISTRATION_TIMEOUT')), 15000))
-    ]);
-
-    success = true;
-    byId('successOverlay').classList.add('show');
-    setTimeout(() => { location.href = 'review.html'; }, 5000);
-  } catch (err) {
-    console.error('Liora registration error:', err);
-    let message = 'Registration failed. Please try again.';
-    if (err.message === 'EMAIL_ALREADY_REGISTERED' || err.code === 'email_exists') message = 'This email address is already registered.';
-    else if (err.message === 'SUPABASE_CLIENT_UNAVAILABLE') message = 'Secure account service could not start. Please reload and try again.';
-    else if (err.message === 'SUPABASE_SIGNIN_FAILED') message = 'Your account was created, but sign-in could not complete. Please contact support before trying to register again.';
-    else if (err.message && err.message !== 'EMAIL_ALREADY_REGISTERED') message = err.message;
-    else if (err.message === 'PHONE_ALREADY_REGISTERED') message = 'This phone number is already registered.';
-    else if (err.message === 'REGISTRATION_TIMEOUT') message = 'The request is taking too long. Check your internet connection and Firestore rules, then try again.';
-    else if (err.code === 'auth/operation-not-allowed') message = 'Enable Anonymous Authentication in Firebase Authentication settings.';
-    else if (err.code === 'auth/network-request-failed') message = 'Network error. Check your internet connection and try again.';
-    else if (err.code === 'permission-denied' || err.code === 'firestore/permission-denied') message = 'Firestore permission denied. Your users collection rules must allow anonymous users to check and create registration records.';
-    else if (err.code) message = 'Firebase error (' + err.code + '): ' + (err.message || 'Please try again.');
-    statusLine.textContent = message;
-  } finally {
-    if (!success) {
-      submitBtn.disabled = false;
-      submitBtn.classList.remove('loading');
-      submitBtn.querySelector('.btn-text').textContent = 'Create Account';
-    }
-  }
+    await Promise.race([registrationTask,new Promise((_,reject)=>setTimeout(()=>reject(new Error('REGISTRATION_TIMEOUT')),15000))]);
+    success=true; byId('successOverlay').classList.add('show'); setTimeout(()=>{location.href='review.html';},2500);
+  } catch(err) {
+    console.error('LIORA Firebase registration error:',err); let message='Registration failed. Please try again.';
+    if(err.message==='EMAIL_ALREADY_REGISTERED') message='This email address is already registered.';
+    else if(err.message==='PHONE_ALREADY_REGISTERED') message='This phone number is already registered.';
+    else if(err.message==='REGISTRATION_TIMEOUT') message='The request timed out. Check your connection and Firestore rules.';
+    else if(err.code==='auth/operation-not-allowed') message='Anonymous Authentication is not enabled in Firebase.';
+    else if(err.code==='auth/network-request-failed') message='Network error. Check your internet connection.';
+    else if(err.code==='permission-denied'||err.code==='firestore/permission-denied') message='Firestore denied this registration. Check the existing users collection rules.';
+    else if(err.code) message='Firebase error ('+err.code+'): '+(err.message||'Please try again.');
+    else if(err.message) message=err.message;
+    statusLine.textContent=message;
+  } finally { if(!success){submitBtn.disabled=false;submitBtn.classList.remove('loading');submitBtn.querySelector('.btn-text').textContent='Create Account';} }
 });
 </script>
 </body>
