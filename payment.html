@@ -194,15 +194,15 @@ footer{text-align:center;padding:22px 15px 28px;border-top:1px solid rgba(217,17
 
   <section class="amount-card">
     <div class="amount-label">Shareholder One-Time Access</div>
-    <div class="discount-old">₦25,000</div>
-    <div class="amount">₦15,000</div>
+    <div class="discount-old" id="oldAmount" style="display:none">₦25,000</div>
+    <div class="amount" id="paymentAmount">₦15,000</div>
     <div class="discount-countdown"><i></i> Discount ends in <strong id="discountCountdown">30:00</strong></div>
   </section>
 
   <section class="account-card">
     <h2 class="card-heading">Transfer to the account below</h2>
     <div class="account-row">
-      <div class="account-label">Account number</div>
+      <div class="account-label" id="accountNumberLabel">Account number</div>
       <div class="account-number-wrap">
         <div class="account-value" id="accountNumber">8129013848</div>
         <button class="copy-btn" id="copyAccount" type="button" aria-label="Copy account number">
@@ -211,7 +211,7 @@ footer{text-align:center;padding:22px 15px 28px;border-top:1px solid rgba(217,17
       </div>
     </div>
     <div class="account-row">
-      <div class="account-label">Bank name</div>
+      <div class="account-label" id="bankNameLabel">Bank name</div>
       <div class="account-value" id="bankName">Moniepoint MFB</div>
     </div>
     <div class="account-row">
@@ -227,7 +227,7 @@ footer{text-align:center;padding:22px 15px 28px;border-top:1px solid rgba(217,17
   </div>
 
   <div class="total-transfer-bottom">
-    <div class="total-transfer-amount">₦15,000</div>
+    <div class="total-transfer-amount" id="totalAmount">₦15,000</div>
     <span>Please transfer the exact amount</span>
   </div>
 </section>
@@ -235,10 +235,10 @@ footer{text-align:center;padding:22px 15px 28px;border-top:1px solid rgba(217,17
   <section class="instructions">
     <h2>Payment instructions</h2>
     <ol>
-      <li>Copy the account number above and open your bank app, use USSD, or visit a POS.</li>
-      <li>Transfer the <strong>exact amount of ₦15,000</strong> to the account details displayed.</li>
-      <li>Keep your payment receipt. You will need to upload it to confirm your payment.</li>
-      <li>After submitting your receipt, send the confirmation details via Telegram for review.</li>
+      <li id="instructionOne">Copy the account number above and open your bank app, use USSD, or visit a POS.</li>
+      <li id="instructionTwo">Transfer the exact amount shown to the account details displayed.</li>
+      <li>Keep your payment receipt. You will need to select it and send it with your confirmation.</li>
+      <li>Submit your sender name and transaction reference for faster payment verification.</li>
     </ol>
   </section>
 
@@ -258,7 +258,13 @@ footer{text-align:center;padding:22px 15px 28px;border-top:1px solid rgba(217,17
   <div class="glass-modal upload-modal">
     <button class="x-close" id="closeReceipt" type="button" aria-label="Close">×</button>
     <h2 class="pending-title" id="pendingTitle"><span class="pulse"></span>Pending Activation</h2>
-    <p class="upload-sub">Select a clear image or PDF of your payment receipt, then continue to Telegram to complete your activation.</p>
+    <p class="upload-sub">Select a clear image or PDF of your payment receipt and enter your transfer details. Telegram will open so you can send the receipt to LIORA Admin.</p>
+    <div class="field" style="margin:10px 0"><label for="senderName">SENDER NAME</label><input id="senderName" type="text" autocomplete="name" placeholder="Name used to make the transfer" required></div>
+    <div class="field" style="margin:10px 0"><label for="transactionId">TRANSACTION ID / REFERENCE</label><input id="transactionId" type="text" placeholder="Enter the M-Pesa / bank transaction ID" required></div>
+    <div class="field" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0">
+      <div><label for="paymentDate">PAYMENT DATE</label><input id="paymentDate" type="date" required></div>
+      <div><label for="paymentTime">PAYMENT TIME</label><input id="paymentTime" type="time" required></div>
+    </div>
     <input class="hidden" id="receiptInput" type="file" accept="image/*,application/pdf">
     <label class="upload-box" for="receiptInput" id="uploadBox">
       <svg viewBox="0 0 24 24"><path d="M12 16V4m-4 4 4-4 4 4"/><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>
@@ -306,8 +312,11 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
-const AMOUNT = 15000;
 let currentFile = null;
+let currentAmount = 15000;
+let currentCurrency = "NGN";
+let currentCountry = "Nigeria";
+let paymentSettings = {};
 let telegramUrl = "";
 let paymentSettingsLoaded = false;
 let redirectBusy = false;
@@ -354,10 +363,73 @@ function loadCustomer() {
     fullName: record.fullName || record.name || "",
     email: record.email || "",
     phone: record.phone || record.phoneNumber || "",
-    country: record.country || "Nigeria"
+    country: record.country || "Nigeria",
+    selectedPackage: record.selectedPackage || ""
   };
 }
 const customer = loadCustomer();
+currentCountry = customer.country;
+
+function formatFee(amount, currency) {
+  const n = Number(amount || 0);
+  const formats = {
+    NGN: "₦" + n.toLocaleString("en-NG"),
+    KES: "KSh " + n.toLocaleString("en-KE"),
+    ZAR: "R" + n.toLocaleString("en-ZA")
+  };
+  return formats[currency] || (currency + " " + n.toLocaleString());
+}
+function renderCountryPayment(settings) {
+  paymentSettings = settings || {};
+  const country = String(customer.country || "Nigeria").trim().toLowerCase();
+  const kenya = country === "kenya";
+  const southAfrica = country === "south africa";
+  const nigeria = !kenya && !southAfrica;
+  let details, amount, currency, numberLabel, providerLabel, providerName;
+  if (kenya) {
+    details = paymentSettings.kenya || {};
+    amount = Number(details.fee || 1500); currency = "KES";
+    numberLabel = "M-Pesa mobile number"; providerLabel = "Payment network"; providerName = "M-Pesa";
+    $("accountNumber").textContent = details.mobile_number || "";
+    $("bankName").textContent = providerName;
+    $("accountName").textContent = details.account_name || "";
+  } else if (southAfrica) {
+    details = paymentSettings.south_africa || {};
+    amount = Number(details.fee || 210); currency = "ZAR";
+    numberLabel = "Account number"; providerLabel = "Bank name"; providerName = details.bank_name || "";
+    $("accountNumber").textContent = details.account_number || "";
+    $("bankName").textContent = providerName;
+    $("accountName").textContent = details.account_name || "";
+  } else {
+    details = paymentSettings;
+    amount = 15000; currency = "NGN";
+    numberLabel = "Account number"; providerLabel = "Bank name";
+    $("accountNumber").textContent = details.account_number || "";
+    $("bankName").textContent = details.bank_name || "";
+    $("accountName").textContent = details.account_name || "";
+  }
+  currentAmount = amount; currentCurrency = currency;
+  $("accountNumberLabel").textContent = numberLabel;
+  $("bankNameLabel").textContent = providerLabel;
+  const feeText = formatFee(amount, currency);
+  $("paymentAmount").textContent = feeText;
+  $("totalAmount").textContent = feeText;
+  $("instructionOne").textContent = kenya
+    ? "Copy the M-Pesa mobile number above and open M-Pesa on your phone."
+    : "Copy the account number above and open your banking app.";
+  $("instructionTwo").textContent = `Send the exact amount of ${feeText} to the payment details displayed.`;
+  document.querySelector(".intro p").textContent = kenya
+    ? "Pay using M-Pesa, then submit your transaction ID and receipt for faster verification."
+    : southAfrica
+      ? "Make an EFT/bank transfer using the account details below, then submit your proof of payment."
+      : "Make your one-time payment to proceed with your shareholder account activation.";
+  document.querySelector(".amount-label").textContent = kenya ? "Kenya Membership Access" : southAfrica ? "South Africa Membership Access" : "Shareholder One-Time Access";
+  if (kenya) $("accountNumberLabel").textContent = "M-Pesa mobile number";
+  if (kenya) $("bankNameLabel").textContent = "Payment service";
+  $("copyAccount").disabled = !$("accountNumber").textContent.trim();
+  $("copyAccount").style.opacity = $("copyAccount").disabled ? ".4" : "1";
+  const old = $("oldAmount"); if (old) old.style.display = nigeria ? "" : "none";
+}
 
 function makeReference() {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -371,24 +443,15 @@ function makeReference() {
 const paymentSettingsRef = ref(db, "admin_settings");
 onValue(paymentSettingsRef, snapshot => {
   const settings = snapshot.val() || {};
-
-  $("accountNumber").textContent = settings.account_number || "";
-  $("bankName").textContent = settings.bank_name || "";
-  $("accountName").textContent = settings.account_name || "";
-
+  renderCountryPayment(settings);
   const savedTelegramLink = String(settings.telegram_link || "").trim();
   telegramUrl = savedTelegramLink
     ? (savedTelegramLink.startsWith("http")
         ? savedTelegramLink
         : "https://t.me/" + savedTelegramLink.replace(/^@/, ""))
     : "";
-
   paymentSettingsLoaded = true;
-  $("copyAccount").disabled = !$("accountNumber").textContent.trim();
-  $("copyAccount").style.opacity = $("copyAccount").disabled ? ".4" : "1";
 }, error => {
-  // On permission/network errors, leave all account details blank rather than
-  // showing stale or hard-coded bank details.
   $("accountNumber").textContent = "";
   $("bankName").textContent = "";
   $("accountName").textContent = "";
@@ -480,21 +543,31 @@ $("telegramConfirm").addEventListener("click", () => {
   }
   redirectBusy = true;
   const reference = makeReference();
-  const message = `Hello Liora Admin 👋
+  const senderName = $("senderName").value.trim();
+  const transactionId = $("transactionId").value.trim();
+  const paymentDate = $("paymentDate").value;
+  const paymentTime = $("paymentTime").value;
+  if (!senderName || !transactionId || !paymentDate || !paymentTime) {
+    $("uploadError").textContent = "Enter your sender name, transaction ID, payment date and payment time.";
+    return;
+  }
+  const message = `Hello LIORA Admin 👋
 
-🚀I have completed my payment and I'm ready to complete my activation, here are my details:
+I've made my payment for LIORA activation. Please verify my payment.
 
-👤Name: ${customer.fullName}
-📩Email: ${customer.email}
-🤳Phone: ${customer.phone}
-🌍Country: ${customer.country}
-💰Amount paid: Liora Shareholder (₦${AMOUNT.toLocaleString("en-NG")})
+Full Name: ${customer.fullName}
+Phone Number: ${customer.phone}
+Email: ${customer.email}
+Country: ${customer.country}
+Amount Paid: ${formatFee(currentAmount, currentCurrency)}
+Payment Provider: ${currentCountry.toLowerCase() === "kenya" ? "M-Pesa" : currentCountry.toLowerCase() === "south africa" ? "TymeBank" : "Bank transfer"}
+Sender Name: ${senderName}
+Transaction ID / Reference: ${transactionId}
+Payment Date: ${paymentDate}
+Payment Time: ${paymentTime}
+Confirmation Reference: ${reference}
 
-💡Reference: ${reference}
-
-PAID VIA VERIFIED MERCHANT✅
-
-I will send my proof/receipt of payment now. Please confirm my details and complete my activation. Thank you.`;
+I will attach my original payment receipt in this Telegram chat. Please verify and confirm my activation. Thank you.`;
   $("telegramConfirm").disabled = true;
   $("telegramConfirm").textContent = "Redirecting....";
   $("uploadError").textContent = "Please do not upload a fake receipt or any random image that is not your original payment receipt.";

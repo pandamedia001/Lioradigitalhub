@@ -179,6 +179,7 @@ body,button,input,select,textarea{
 const firebaseConfig = {
   apiKey: "AIzaSyDx3jX_mU2ogz0i-85RzPa32jVvSdWyyOo",
   authDomain: "panda-liora.firebaseapp.com",
+  databaseURL: "https://panda-liora-default-rtdb.firebaseio.com",
   projectId: "panda-liora",
   storageBucket: "panda-liora.firebasestorage.app",
   messagingSenderId: "868701115450",
@@ -212,6 +213,7 @@ try {
   const appMod = await import('https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js');
   const authMod = await import('https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js');
   const fsMod = await import('https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js');
+  const dbMod = await import('https://www.gstatic.com/firebasejs/10.12.5/firebase-database.js');
   const app = appMod.initializeApp(firebaseConfig);
   auth = authMod.getAuth(app);
   db = fsMod.getFirestore(app);
@@ -223,6 +225,25 @@ try {
   where = fsMod.where;
   getDocs = fsMod.getDocs;
   serverTimestamp = fsMod.serverTimestamp;
+  const realtimeDb = dbMod.getDatabase(app);
+  dbMod.onValue(dbMod.ref(realtimeDb, 'admin_settings'), snapshot => {
+    const settings = snapshot.val() || {};
+    if (settings.kenya && Number(settings.kenya.fee) > 0) {
+      accessFees.Kenya = {
+        amount: Number(settings.kenya.fee),
+        currency: 'KES',
+        display: 'KSh ' + Number(settings.kenya.fee).toLocaleString('en-KE')
+      };
+    }
+    if (settings.south_africa && Number(settings.south_africa.fee) > 0) {
+      accessFees['South Africa'] = {
+        amount: Number(settings.south_africa.fee),
+        currency: 'ZAR',
+        display: 'R' + Number(settings.south_africa.fee).toLocaleString('en-ZA')
+      };
+    }
+    updateAccessFee();
+  }, error => console.warn('Could not load live registration fees:', error));
   firebaseReady = true;
 } catch (e) {
   console.error('Firebase initialization failed:', e);
@@ -235,7 +256,7 @@ const packageFromUrl = params.get('package') || params.get('plan') || '';
 const accessFees = {
   'Nigeria': { amount: 15000, currency: 'NGN', display: '₦15,000' },
   'Kenya': { amount: 1500, currency: 'KES', display: 'KSh 1,500' },
-  'South Africa': { amount: 205, currency: 'ZAR', display: 'R205' },
+  'South Africa': { amount: 210, currency: 'ZAR', display: 'R210' },
   'United States': { amount: 12, currency: 'USD', display: '$12' },
   'United Kingdom': { amount: 9, currency: 'GBP', display: '£9' },
   'Ghana': { amount: 140, currency: 'GHS', display: 'GH₵140' },
@@ -397,7 +418,7 @@ form.addEventListener('submit', async e => {
 
     success = true;
     byId('successOverlay').classList.add('show');
-    setTimeout(() => { location.href = 'dashboard.html'; }, 5000);
+    setTimeout(() => { location.href = 'review.html'; }, 5000);
   } catch (err) {
     console.error('Liora registration error:', err);
     let message = 'Registration failed. Please try again.';

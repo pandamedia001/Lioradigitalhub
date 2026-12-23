@@ -258,7 +258,7 @@
       saved?.signupReward || "Reward details unavailable";
 
     const reviewFees = {
-      'Nigeria': '₦15,000', 'Kenya': 'KSh 1,500', 'South Africa': 'R205',
+      'Nigeria': '₦15,000', 'Kenya': 'KSh 1,500', 'South Africa': 'R210',
       'United States': '$12', 'United Kingdom': '£9', 'Ghana': 'GH₵140',
       'Uganda': 'UGX 50,000', 'Tanzania': 'TSh 31,500',
       'Cameroon': '7,100 FCFA', 'Canada': 'C$17', 'Other': '$12'
@@ -286,18 +286,8 @@
     }
 
     document.getElementById('proceedBtn').addEventListener('click', () => {
-      const selectedCountry = String(saved?.country || '').trim().toLowerCase();
-
-      // Only Kenya and South Africa use external Flutterwave Payment Links.
-      const paymentLinks = {
-        'kenya': 'https://flutterwave.com/pay/9ksuroqnqnv4',
-        'south africa': 'https://flutterwave.com/pay/mhxc6j3j0syf'
-      };
-
-      // Every other country continues through the existing on-site payment page.
-      window.location.href = (selectedCountry === 'kenya' || selectedCountry === 'south africa')
-        ? paymentLinks[selectedCountry]
-        : 'payment.html';
+      // Every country continues through our own payment page.
+      window.location.href = 'payment.html';
     });
   </script>
 </body>

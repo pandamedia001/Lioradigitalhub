@@ -162,7 +162,17 @@ main#dashboard{display:block;width:calc(100% - 40px);max-width:1180px;min-width:
 <main id="dashboard" class="hidden"><div class="heading"><div class="eyebrow">LIORA CONTROL CENTRE</div><h1>Dashboard</h1><p>Manage payment details and registered customers.</p></div>
 <section class="stat"><label>TOTAL REGISTERED USERS</label><div class="number" id="total">—</div><div class="sub"></div></section>
 <div class="grid">
-<section class="card"><h2>Payment settings</h2><div class="sub">Update your bank and Telegram details</div><form id="settings"><div class="fields"><div class="field full"><label>ACCOUNT NUMBER</label><input id="accountNumber" required></div><div class="field"><label>BANK NAME</label><input id="bankName" required></div><div class="field"><label>ACCOUNT NAME</label><input id="accountName" required></div><div class="field full"><label>TELEGRAM USERNAME / LINK</label><input id="telegramUsername" required></div></div><div class="actions"><button id="saveBtn" class="primary"><span class="label">Save &amp; Update Website</span> <i class="spin"></i></button></div><div id="saveStatus" class="status"></div></form></section>
+<section class="card"><h2>Payment settings</h2><div class="sub">Manage Nigeria, Kenya and South Africa payment details and registration fees.</div><form id="settings"><div class="fields"><div class="field full"><label>ACCOUNT NUMBER</label><input id="accountNumber" required></div><div class="field"><label>BANK NAME</label><input id="bankName" required></div><div class="field"><label>ACCOUNT NAME</label><input id="accountName" required></div><div class="field full"><label>TELEGRAM USERNAME / LINK</label><input id="telegramUsername" required></div>
+<div class="field full"><label style="color:var(--g2)">KENYA · M-PESA SETTINGS</label></div>
+<div class="field"><label>M-PESA MOBILE NUMBER</label><input id="kenyaMobile" placeholder="2547XXXXXXXX"></div>
+<div class="field"><label>ACCOUNT NAME</label><input id="kenyaAccountName" placeholder="Precious Nwachukwu"></div>
+<div class="field"><label>REGISTRATION FEE (KES)</label><input id="kenyaFee" type="number" min="1" step="1" placeholder="1500"></div>
+<div class="field full"><label style="color:var(--g2)">SOUTH AFRICA · BANK SETTINGS</label></div>
+<div class="field"><label>BANK / PROVIDER</label><input id="southAfricaBank" placeholder="TymeBank"></div>
+<div class="field"><label>ACCOUNT NUMBER</label><input id="southAfricaNumber" placeholder="51000112291"></div>
+<div class="field"><label>ACCOUNT NAME</label><input id="southAfricaAccountName" placeholder="Elizabeth Dlamini"></div>
+<div class="field"><label>REGISTRATION FEE (ZAR)</label><input id="southAfricaFee" type="number" min="1" step="1" placeholder="210"></div>
+</div><div class="actions"><button id="saveBtn" class="primary"><span class="label">Save &amp; Update Website</span> <i class="spin"></i></button></div><div id="saveStatus" class="status"></div></form></section>
 
 <section class="card wide"><h2>Registered users</h2><div class="sub">Manage all registered users</div><div class="searchrow"><input id="search" class="search" type="search" placeholder="Search name, email, phone or country"><span id="count" class="count">0 users</span></div><div class="tablewrap"><table><thead><tr><th>Full name</th><th>Email</th><th>Phone</th><th>Country</th><th>Registered</th><th>Action</th></tr></thead><tbody id="rows"><tr><td colspan="6" class="empty">Loading users...</td></tr></tbody></table></div></section>
 </div></main>
@@ -214,16 +224,48 @@ $("loginForm").addEventListener("submit",async e=>{
 });
 $("logout").onclick=()=>signOut(auth);
 onAuthStateChanged(auth,u=>{if(u){$("loginView").classList.add("hidden");$("dashboard").classList.remove("hidden");$("logout").classList.remove("hidden");listen()}else{$("dashboard").classList.add("hidden");$("loginView").classList.remove("hidden");$("logout").classList.add("hidden");if(offSettings)offSettings();if(offUsers)offUsers()}});
-function listen(){if(offSettings)offSettings();offSettings=onValue(ref(rtdb,"admin_settings"),s=>{let d=s.val()||{};$("accountNumber").value=d.account_number||"";
+function listen(){if(offSettings)offSettings();offSettings=onValue(ref(rtdb,"admin_settings"),s=>{
+let d=s.val()||{},k=d.kenya||{},sa=d.south_africa||{};
+$("accountNumber").value=d.account_number||"";
 $("bankName").value=d.bank_name||"";
 $("accountName").value=d.account_name||"";
-$("telegramUsername").value=d.telegram_link||"";},e=>$("saveStatus").textContent=e.message);if(offUsers)offUsers();offUsers=onSnapshot(collection(db,"users"),s=>{users=s.docs.map(x=>({id:x.id,...x.data()}));$("total").textContent=s.size.toLocaleString();render()},e=>$("rows").innerHTML='<tr><td colspan="6" class="empty">'+esc(e.message)+'</td></tr>')}
+$("telegramUsername").value=d.telegram_link||"";
+$("kenyaMobile").value=k.mobile_number||"254705362461";
+$("kenyaAccountName").value=k.account_name||"Precious Nwachukwu";
+$("kenyaFee").value=k.fee??1500;
+$("southAfricaBank").value=sa.bank_name||"TymeBank";
+$("southAfricaNumber").value=sa.account_number||"51000112291";
+$("southAfricaAccountName").value=sa.account_name||"Elizabeth Dlamini";
+$("southAfricaFee").value=sa.fee??210;
+},e=>$("saveStatus").textContent=e.message);if(offUsers)offUsers();offUsers=onSnapshot(collection(db,"users"),s=>{users=s.docs.map(x=>({id:x.id,...x.data()}));$("total").textContent=s.size.toLocaleString();render()},e=>$("rows").innerHTML='<tr><td colspan="6" class="empty">'+esc(e.message)+'</td></tr>')}
 $("settings").addEventListener("submit",async e=>{e.preventDefault();let data={
 account_name:$("accountName").value.trim(),
 account_number:$("accountNumber").value.trim(),
 bank_name:$("bankName").value.trim(),
-telegram_link:$("telegramUsername").value.trim()
-};if(Object.values(data).some(v=>!v))return $("saveStatus").textContent="Please complete all fields.";busy($("saveBtn"),true,"Updating...");$("saveStatus").textContent="";try{await set(ref(rtdb,"admin_settings"),data);await new Promise(r=>setTimeout(r,3000));show("success")}catch(err){$("saveStatus").textContent="Update failed: "+err.message}finally{busy($("saveBtn"),false)}});
+telegram_link:$("telegramUsername").value.trim(),
+kenya:{
+  mobile_number:$("kenyaMobile").value.trim(),
+  account_name:$("kenyaAccountName").value.trim(),
+  fee:Number($("kenyaFee").value),
+  currency:"KES"
+},
+south_africa:{
+  bank_name:$("southAfricaBank").value.trim(),
+  account_number:$("southAfricaNumber").value.trim(),
+  account_name:$("southAfricaAccountName").value.trim(),
+  fee:Number($("southAfricaFee").value),
+  currency:"ZAR"
+}
+};
+if(!data.account_name||!data.account_number||!data.bank_name||!data.telegram_link||
+   !data.kenya.mobile_number||!data.kenya.account_name||!Number.isFinite(data.kenya.fee)||data.kenya.fee<=0||
+   !data.south_africa.bank_name||!data.south_africa.account_number||!data.south_africa.account_name||
+   !Number.isFinite(data.south_africa.fee)||data.south_africa.fee<=0)
+ return $("saveStatus").textContent="Please complete all Nigeria, Kenya and South Africa payment fields.";
+busy($("saveBtn"),true,"Updating...");$("saveStatus").textContent="";
+try{await set(ref(rtdb,"admin_settings"),data);await new Promise(r=>setTimeout(r,1200));show("success")}
+catch(err){$("saveStatus").textContent="Update failed: "+err.message}
+finally{busy($("saveBtn"),false)}});
 function esc(v){return String(v??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function date(v){let d=v?.toDate?v.toDate():v?.seconds?new Date(v.seconds*1000):v?new Date(v):null;return d&&!isNaN(d)?d.toLocaleDateString():"—"}
 function render(){let q=$("search").value.toLowerCase().trim(),a=users.filter(u=>[u.fullName,u.email,u.phone,u.country].some(v=>String(v||"").toLowerCase().includes(q)));$("count").textContent=a.length+" of "+users.length+" users";$("rows").innerHTML=a.length?a.map(u=>`<tr><td>${esc(u.fullName)}</td><td>${esc(u.email)}</td><td>${esc(u.phone)}</td><td>${esc(u.country)}</td><td>${esc(date(u.createdAt))}</td><td><button class="del" data-id="${esc(u.id)}">Delete</button></td></tr>`).join(""):'<tr><td colspan="6" class="empty">No matching users.</td></tr>'}
